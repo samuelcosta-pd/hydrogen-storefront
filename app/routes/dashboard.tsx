@@ -14,25 +14,33 @@ type DashboardData = {
 };
 
 export async function loader({ context }: any) {
-    const results = await Promise.allSettled([
-        fetch('http://magento.test/rest/V1/bootcamp/products').then((r) => r.json()),
-        getAemFeaturedProducts(context.env),
+    const safeFetchMagento = async () => {
+        const res = await fetch('http://magento.test/rest/V1/bootcamp/products');
+        if (!res.ok) throw new Error('Erro Magento');
+        return res.json();
+    };
 
-        // 🔥 Shopify REAL (teste inicial seguro)
-        context.storefront.query(`#graphql
-  query {
-    products(first: 5) {
-      nodes {
-        title
-        priceRange {
-          minVariantPrice {
-            amount
+    const safeFetchShopify = async () => {
+        return context.storefront.query(`#graphql
+      query {
+        products(first: 5) {
+          nodes {
+            title
+            priceRange {
+              minVariantPrice {
+                amount
+              }
+            }
           }
         }
       }
-    }
-  }
-`),
+    `);
+    };
+
+    const results = await Promise.allSettled([
+        safeFetchMagento(),
+        getAemFeaturedProducts(context.env),
+        safeFetchShopify(),
     ]);
 
     return Response.json({
@@ -45,23 +53,35 @@ export async function loader({ context }: any) {
 export default function Dashboard() {
     const data = useLoaderData<DashboardData>();
 
-    const renderStatus = (result: Result) => {
+    const renderStatus = (result: Result, label: string) => {
         if (result.status === 'fulfilled') {
-            const count = Array.isArray(result.value)
-                ? result.value.length
-                : result.value?.products?.nodes?.length ?? 1;
+            const value = result.value;
+
+            let count = 0;
+
+            if (Array.isArray(value)) {
+                count = value.length;
+            } else if (value?.products?.nodes) {
+                count = value.products.nodes.length;
+            }
 
             return (
-                <span style={{ color: 'green' }}>
-                    ✔ OK ({count})
-                </span>
+                <div>
+                    <strong>{label}:</strong>{' '}
+                    <span style={{ color: 'green' }}>
+                        ✔ OK ({count})
+                    </span>
+                </div>
             );
         }
 
         return (
-            <span style={{ color: 'red' }}>
-                ❌ {result.reason?.message || JSON.stringify(result.reason)}
-            </span>
+            <div>
+                <strong>{label}:</strong>{' '}
+                <span style={{ color: 'red' }}>
+                    ❌ {result.reason?.message || 'Erro'}
+                </span>
+            </div>
         );
     };
 
@@ -69,39 +89,48 @@ export default function Dashboard() {
         <div style={{ padding: '2rem' }}>
             <h1>Dashboard de Integrações</h1>
 
-            <section style={{ marginTop: '1.5rem' }}>
-                <h2>Magento</h2>
-                {renderStatus(data.magento)}
+            {/* STATUS GERAL */}
+            <section style={{ marginTop: '2rem' }}>
+                {renderStatus(data.magento, 'Magento')}
+                {renderStatus(data.aem, 'AEM')}
+                {renderStatus(data.shopify, 'Shopify')}
             </section>
 
-            <section style={{ marginTop: '1.5rem' }}>
-                <h2>AEM</h2>
-                {renderStatus(data.aem)}
-            </section>
+            {/* MAGENTO */}
+            {data.magento.status === 'fulfilled' && (
+                <section style={{ marginTop: '2rem' }}>
+                    <h2>Produtos Magento</h2>
+                    {data.magento.value.map((p: any, i: number) => (
+                        <div key={i}>
+                            {p.name} — R$ {p.price}
+                        </div>
+                    ))}
+                </section>
+            )}
 
-            <section style={{ marginTop: '1.5rem' }}>
-                <h2>Shopify</h2>
-                {renderStatus(data.shopify)}
+            {/* AEM */}
+            {data.aem.status === 'fulfilled' && (
+                <section style={{ marginTop: '2rem' }}>
+                    <h2>Produtos AEM</h2>
+                    {data.aem.value.map((p: any, i: number) => (
+                        <div key={i}>
+                            {p.titulo} — R$ {p.preco}
+                        </div>
+                    ))}
+                </section>
+            )}
 
-                {/* 🔒 Proteção contra erro */}
-                {data.shopify.status === 'fulfilled' && (
-                    <div style={{ marginTop: '1rem' }}>
-                        <h3>Resposta Shopify</h3>
-
-                        {data.shopify.status === 'fulfilled' && (
-                            <div style={{ marginTop: '1rem' }}>
-                                <h3>Produtos Shopify</h3>
-
-                                {data.shopify.value.products.nodes.map((p: any, i: number) => (
-                                    <div key={i}>
-                                        {p.title} — R$ {p.priceRange.minVariantPrice.amount}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
-            </section>
+            {/* SHOPIFY */}
+            {data.shopify.status === 'fulfilled' && (
+                <section style={{ marginTop: '2rem' }}>
+                    <h2>Produtos Shopify</h2>
+                    {data.shopify.value.products.nodes.map((p: any, i: number) => (
+                        <div key={i}>
+                            {p.title} — R$ {p.priceRange.minVariantPrice.amount}
+                        </div>
+                    ))}
+                </section>
+            )}
         </div>
     );
 }

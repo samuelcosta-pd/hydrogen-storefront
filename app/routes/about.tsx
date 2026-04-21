@@ -15,9 +15,11 @@ export async function loader({ context }: any) {
             error: null,
         });
     } catch (error) {
+        console.error('Erro no loader /about:', error);
+
         return Response.json({
             products: [],
-            error: String(error),
+            error: 'Conteúdo indisponível no momento',
         });
     }
 }
@@ -27,14 +29,21 @@ export default function About() {
 
     return (
         <div style={{ padding: '2rem' }}>
-            <h1>Produtos do AEM</h1>
+            <h1>Sobre (Conteúdo via AEM)</h1>
 
-            {error && <p>{error}</p>}
+            {/* 🔴 Fallback amigável */}
+            {error && (
+                <p style={{ color: 'red' }}>
+                    {error}
+                </p>
+            )}
 
+            {/* ⚠️ Nenhum conteúdo */}
             {!error && products.length === 0 && (
                 <p>Nenhum produto encontrado</p>
             )}
 
+            {/* ✅ Conteúdo */}
             {products.length > 0 && (
                 <div>
                     {products.map((product) => (
@@ -47,13 +56,46 @@ export default function About() {
                                 borderRadius: '8px',
                             }}
                         >
+                            {/* Título */}
                             <h2>{product.titulo}</h2>
-                            <p><strong>Preço:</strong> {product.preco}</p>
-                            <p><strong>Categoria:</strong> {product.categoria}</p>
+
+                            {/* 🧠 Descrição HTML */}
+                            {product.descricao && (
+                                <div
+                                    dangerouslySetInnerHTML={{
+                                        __html: product.descricao,
+                                    }}
+                                />
+                            )}
+
+                            {/* Preço */}
+                            <p>
+                                <strong>Preço:</strong> {product.preco}
+                            </p>
+
+                            {/* Categoria */}
+                            <p>
+                                <strong>Categoria:</strong> {product.categoria}
+                            </p>
+
+                            {/* Destaque */}
                             <p>
                                 <strong>Destaque:</strong>{' '}
                                 {product.destaque ? 'Sim' : 'Não'}
                             </p>
+
+                            {/* 🏷️ Origem */}
+                            <span
+                                style={{
+                                    display: 'inline-block',
+                                    marginTop: '10px',
+                                    padding: '4px 8px',
+                                    background: '#eee',
+                                    fontSize: '12px',
+                                }}
+                            >
+                                via AEM
+                            </span>
                         </div>
                     ))}
                 </div>
